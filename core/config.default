@@ -9,8 +9,12 @@ ENABLED=1
 # What ENABLED becomes every time the reader restarts: 1 on, 0 off.
 START=1
 
-# Stop charging at LIMIT %. Charging resumes 5% lower.
+# Stop charging at LIMIT % (20-99).
 LIMIT=80
+
+# Resume charging when battery drops HYSTERESIS % below LIMIT (0-20).
+# 0 holds tightly at LIMIT; 20 with LIMIT=70 cycles between 50% and 70%.
+HYSTERESIS=5
 
 # One-off actions: set one to 1, and the reader sets it back to 0 once done.
 # Charge to 100% until the charger is next unplugged, then limit again.

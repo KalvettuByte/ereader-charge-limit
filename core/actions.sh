@@ -26,6 +26,8 @@ limit_line() {
 		echo "Charge limit is off: the battery charges to 100%."
 	elif [ "$FULL_CHARGE" = 1 ]; then
 		echo "Charging to 100% until you unplug, then the $LIMIT% limit is back."
+	elif [ "$HYSTERESIS" = 0 ]; then
+		echo "Charge limit is on: charging stops and holds at $LIMIT%."
 	else
 		echo "Charge limit is on: charging stops at $LIMIT% and resumes at $RESUME%."
 	fi
@@ -74,12 +76,35 @@ set_enabled() {
 }
 
 limit() {
-	if ! set_setting LIMIT "$1" || { [ "${2-}" = enable ] && ! set_setting ENABLED 1; }; then
+	local val=$1
+	[ "$val" -lt 20 ] && val=20
+	[ "$val" -gt 99 ] && val=99
+	if ! set_setting LIMIT "$val" || { [ "${2-}" = enable ] && ! set_setting ENABLED 1; }; then
 		echo "Couldn't save the charge limit setting."
 		return
 	fi
-	echo "Limit set to $LIMIT%: charging stops at $LIMIT% and resumes at $RESUME%."
+	if [ "$HYSTERESIS" = 0 ]; then
+		echo "Limit set to $LIMIT%: charging stops and holds at $LIMIT%."
+	else
+		echo "Limit set to $LIMIT%: charging stops at $LIMIT% and resumes at $RESUME%."
+	fi
 	[ "$ENABLED" = 1 ] || echo "The charge limit is off; turn it on to use it."
+	apply
+}
+
+hysteresis() {
+	local val=$1
+	[ "$val" -lt 0 ] && val=0
+	[ "$val" -gt 20 ] && val=20
+	if ! set_setting HYSTERESIS "$val"; then
+		echo "Couldn't save the resume gap setting."
+		return
+	fi
+	if [ "$HYSTERESIS" = 0 ]; then
+		echo "Resume gap set to 0%: charging stops and holds at $LIMIT%."
+	else
+		echo "Resume gap set to $HYSTERESIS%: stops at $LIMIT%, resumes at $RESUME%."
+	fi
 	apply
 }
 
@@ -117,7 +142,13 @@ status) status ;;
 toggle) set_enabled "$((1 - ENABLED))" ;;
 limit) limit "$(next_limit)" ;;
 limit-off) set_enabled 0 ;;
-limit-70 | limit-80 | limit-90) limit "${1#limit-}" enable ;;
+limit-down) limit "$((LIMIT - 1))" enable ;;
+limit-up) limit "$((LIMIT + 1))" enable ;;
+limit-[0-9][0-9]) limit "${1#limit-}" enable ;;
+hysteresis) hysteresis "$(next_hysteresis)" ;;
+hysteresis-down) hysteresis "$((HYSTERESIS - 1))" ;;
+hysteresis-up) hysteresis "$((HYSTERESIS + 1))" ;;
+hysteresis-[0-9] | hysteresis-[0-9][0-9]) hysteresis "${1#hysteresis-}" ;;
 start) start "$((1 - START))" ;;
 start-on) start 1 ;;
 start-off) start 0 ;;
@@ -153,9 +184,11 @@ progress) sh "$DIR/support.sh" progress ;;
 menu) refresh_menu ;;
 labels)
 	echo "limit_value=$LIMIT"
+	echo "hysteresis_value=$HYSTERESIS"
+	echo "resume_value=$RESUME"
 	echo "enabled_value=$ENABLED"
 	echo "start_value=$START"
-	for key in toggle limit start full; do
+	for key in toggle limit hysteresis start full; do
 		echo "$key=$(label "$key")"
 	done
 	;;

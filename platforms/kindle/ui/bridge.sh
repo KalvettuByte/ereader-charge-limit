@@ -59,8 +59,9 @@ install)
 	reply "200 OK"
 	sh "$PKG/install.sh" 2>&1
 	;;
-status | toggle | limit | limit-off | limit-70 | limit-80 | limit-90 | \
-start | start-on | start-off | full | activity | diagnose | progress | labels | uninstall)
+status | toggle | limit | limit-off | limit-down | limit-up | limit-[0-9][0-9] | \
+hysteresis | hysteresis-down | hysteresis-up | hysteresis-[0-9] | hysteresis-[0-9][0-9] | \
+start | start-on | start-off | full | activity | history | diagnose | progress | labels | uninstall)
 	reply "200 OK"
 	if [ -f "$INSTALL_DIR/actions.sh" ]; then
 		"$INSTALL_DIR/actions.sh" "$action" 2>&1

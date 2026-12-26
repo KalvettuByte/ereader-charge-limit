@@ -26,6 +26,11 @@ refresh_menu() {
 menu_item :main :Charge status :cmd_output :5000:$DIR/actions.sh status
 menu_item :main :$(label toggle) :cmd_output :5000:$DIR/actions.sh toggle
 menu_item :main :$(label limit) :cmd_output :5000:$DIR/actions.sh limit
+menu_item :main :Limit -1% :cmd_output :5000:$DIR/actions.sh limit-down
+menu_item :main :Limit +1% :cmd_output :5000:$DIR/actions.sh limit-up
+menu_item :main :$(label hysteresis) :cmd_output :5000:$DIR/actions.sh hysteresis
+menu_item :main :Gap -1% :cmd_output :5000:$DIR/actions.sh hysteresis-down
+menu_item :main :Gap +1% :cmd_output :5000:$DIR/actions.sh hysteresis-up
 menu_item :main :$(label start) :cmd_output :5000:$DIR/actions.sh start
 menu_item :main :$(label full) :cmd_output :5000:$DIR/actions.sh full
 menu_item :main :Charge activity :cmd_output :5000:$DIR/actions.sh activity

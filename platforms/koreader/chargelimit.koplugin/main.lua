@@ -2,6 +2,7 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local Dispatcher = require("dispatcher")
 local Heatmap = require("heatmap")
 local InfoMessage = require("ui/widget/infomessage")
+local SpinWidget = require("ui/widget/spinwidget")
 local TextViewer = require("ui/widget/textviewer")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -20,9 +21,11 @@ local VALID_ACTIONS = {
     toggle = true,
     limit = true,
     ["limit-off"] = true,
-    ["limit-70"] = true,
-    ["limit-80"] = true,
-    ["limit-90"] = true,
+    ["limit-down"] = true,
+    ["limit-up"] = true,
+    hysteresis = true,
+    ["hysteresis-down"] = true,
+    ["hysteresis-up"] = true,
     start = true,
     ["start-on"] = true,
     ["start-off"] = true,
@@ -32,6 +35,15 @@ local VALID_ACTIONS = {
     diagnose = true,
     labels = true,
 }
+
+local function isValidAction(action)
+    if VALID_ACTIONS[action] then return true end
+    local lim = tonumber(action:match("^limit%-(%d%d)$"))
+    if lim and lim >= 20 and lim <= 99 then return true end
+    local gap = tonumber(action:match("^hysteresis%-(%d%d?)$"))
+    if gap and gap >= 0 and gap <= 20 then return true end
+    return false
+end
 
 local ChargeLimit = WidgetContainer:extend{
     name = "chargelimit",
@@ -55,7 +67,7 @@ local function trim(s)
 end
 
 local function runAction(action)
-    if not VALID_ACTIONS[action] then
+    if not isValidAction(action) then
         return nil, _("Unknown Charge Limit action.")
     end
     local script = findActionsScript()
@@ -87,6 +99,8 @@ local function readLabels()
     state.enabled = state.enabled_value == "1"
     state.start = state.start_value == "1"
     state.limit = state.limit_value or "80"
+    state.hysteresis = tonumber(state.hysteresis_value) or 5
+    state.resume = tonumber(state.resume_value) or math.max(1, (tonumber(state.limit) or 80) - state.hysteresis)
     state.full = type(state.full) == "string" and state.full:find("cancel", 1, true) ~= nil
     return state
 end
@@ -175,6 +189,67 @@ function ChargeLimit:closeControlPanel()
     end
 end
 
+function ChargeLimit:showCustomLimitPicker(on_done)
+    local state, err = readLabels()
+    if not state then
+        UIManager:show(InfoMessage:new{ text = err })
+        return
+    end
+    local cur = tonumber(state.limit) or 80
+    UIManager:show(SpinWidget:new{
+        title_text = _("Custom charge limit"),
+        info_text = _("Stop charging at this percentage (20–99%)."),
+        value = cur,
+        value_min = 20,
+        value_max = 99,
+        value_step = 1,
+        value_hold_step = 5,
+        default_value = 80,
+        unit = "%",
+        callback = function(spin)
+            local out, aerr = runAction("limit-" .. tostring(spin.value))
+            if on_done then
+                on_done()
+            else
+                UIManager:show(InfoMessage:new{
+                    text = (out and out ~= "") and out or aerr,
+                    timeout = 2,
+                })
+            end
+        end,
+    })
+end
+
+function ChargeLimit:showHysteresisPicker(on_done)
+    local state, err = readLabels()
+    if not state then
+        UIManager:show(InfoMessage:new{ text = err })
+        return
+    end
+    UIManager:show(SpinWidget:new{
+        title_text = _("Resume gap (0–20%)"),
+        info_text = _("Resume charging when battery drops this many % below limit (0 = hold at limit)."),
+        value = state.hysteresis,
+        value_min = 0,
+        value_max = 20,
+        value_step = 1,
+        value_hold_step = 5,
+        default_value = 5,
+        unit = "%",
+        callback = function(spin)
+            local out, aerr = runAction("hysteresis-" .. tostring(spin.value))
+            if on_done then
+                on_done()
+            else
+                UIManager:show(InfoMessage:new{
+                    text = (out and out ~= "") and out or aerr,
+                    timeout = 2,
+                })
+            end
+        end,
+    })
+end
+
 function ChargeLimit:showControlPanel()
     self:closeControlPanel()
 
@@ -196,6 +271,11 @@ function ChargeLimit:showControlPanel()
     end
 
     local off_label = (not state.enabled) and _("✓ Off") or _("Off")
+    local is_preset = state.limit == "70" or state.limit == "80" or state.limit == "90"
+    local custom_label = (state.enabled and not is_preset)
+        and ("✓ " .. state.limit .. "%")
+        or _("Custom…")
+    local gap_label = T(_("Gap: %1% (%2–%3%)"), state.hysteresis, state.resume, state.limit)
     local start_label = state.start and _("Startup: On") or _("Startup: Off")
     local full_label = state.full and _("Cancel full charge") or _("Full charge once")
 
@@ -219,8 +299,22 @@ function ChargeLimit:showControlPanel()
                     text = limitLabel("90"),
                     callback = function() runAndRefresh("limit-90") end,
                 },
+                {
+                    text = custom_label,
+                    callback = function()
+                        self:closeControlPanel()
+                        self:showCustomLimitPicker(function() self:showControlPanel() end)
+                    end,
+                },
             },
             {
+                {
+                    text = gap_label,
+                    callback = function()
+                        self:closeControlPanel()
+                        self:showHysteresisPicker(function() self:showControlPanel() end)
+                    end,
+                },
                 {
                     text = start_label,
                     callback = function() runAndRefresh("start") end,
@@ -300,6 +394,18 @@ function ChargeLimit:addToMainMenu(menu_items)
                 local s = readLabels()
                 return s ~= nil and s.enabled and s.limit == "90"
             end),
+            {
+                text_func = function()
+                    local s = readLabels()
+                    if s and s.enabled and s.limit ~= "70" and s.limit ~= "80" and s.limit ~= "90" then
+                        return T(_("Custom (%1%)…"), s.limit)
+                    end
+                    return _("Custom limit…")
+                end,
+                callback = function()
+                    self:showCustomLimitPicker()
+                end,
+            },
         }
     end
 
@@ -327,6 +433,16 @@ function ChargeLimit:addToMainMenu(menu_items)
                     return T(_("Limit: %1%"), s.limit)
                 end,
                 sub_item_table_func = buildLimitSubmenu,
+            },
+            {
+                text_func = function()
+                    local s = readLabels()
+                    if not s then return _("Resume gap") end
+                    return T(_("Resume gap: %1% (%2–%3%)"), s.hysteresis, s.resume, s.limit)
+                end,
+                callback = function()
+                    self:showHysteresisPicker()
+                end,
             },
             {
                 text = _("On at restart"),

@@ -1,12 +1,14 @@
 # Sourced after platform.sh: the defaults, then the config on top.
 
 CONFIG=$USER_DIR/config
-# What the menu cycles LIMIT through.
+# What the menu cycles LIMIT and HYSTERESIS through.
 LIMITS="70 80 90"
+HYSTERESIS_STEPS="0 5 10 15 20"
 
 ENABLED=1
 START=1
 LIMIT=80
+HYSTERESIS=5
 FULL_CHARGE=0
 DIAGNOSE=0
 UNINSTALL=0
@@ -20,9 +22,19 @@ WAKE_INTERVAL=120
 case $LIMIT in
 '' | *[!0-9]*) LIMIT=80 ;;
 esac
+[ "$LIMIT" -lt 20 ] && LIMIT=20
+[ "$LIMIT" -gt 99 ] && LIMIT=99
+case $HYSTERESIS in
+'' | *[!0-9]*) HYSTERESIS=5 ;;
+esac
+[ "$HYSTERESIS" -gt 20 ] && HYSTERESIS=20
 [ "$ENABLED" = 0 ] || ENABLED=1
 [ "$START" = 0 ] || START=1
-RESUME=$((LIMIT - 5))
+compute_resume() {
+	RESUME=$((LIMIT - HYSTERESIS))
+	if [ "$RESUME" -lt 1 ]; then RESUME=1; fi
+}
+compute_resume
 
 # The next choice above LIMIT, wrapping around.
 next_limit() {
@@ -30,6 +42,13 @@ next_limit() {
 		[ "$l" -gt "$LIMIT" ] && { echo "$l"; return; }
 	done
 	echo "${LIMITS%% *}"
+}
+
+next_hysteresis() {
+	for g in $HYSTERESIS_STEPS; do
+		[ "$g" -gt "$HYSTERESIS" ] && { echo "$g"; return; }
+	done
+	echo "${HYSTERESIS_STEPS%% *}"
 }
 
 # A setting's menu label, "current setting - what a tap does". NickelMenu
@@ -40,6 +59,8 @@ label() {
 		if [ "$ENABLED" = 1 ]; then echo "Limit on - turn off"; else echo "Limit off - turn on"; fi ;;
 	limit)
 		echo "Limit ${LIMIT}% - set $(next_limit)%" ;;
+	hysteresis)
+		echo "Gap ${HYSTERESIS}% (${RESUME}-${LIMIT}%) - set $(next_hysteresis)%" ;;
 	start)
 		if [ "$START" = 1 ]; then echo "On at restart - set off"; else echo "Off at restart - set on"; fi ;;
 	full)
@@ -63,5 +84,5 @@ set_setting() {
 		return 1
 	fi
 	eval "$1=\$2"
-	RESUME=$((LIMIT - 5))
+	compute_resume
 }

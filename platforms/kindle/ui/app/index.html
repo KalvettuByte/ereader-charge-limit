@@ -43,6 +43,30 @@
         <div class="choice-gap" aria-hidden="true"></div>
         <div><button data-action="limit-90" aria-pressed="false" disabled>90%</button></div>
     </div>
+    <div class="choices" role="group" aria-label="Custom charge limit">
+        <div><button class="secondary" data-step="limit:-5" disabled>-5%</button></div>
+        <div class="choice-gap" aria-hidden="true"></div>
+        <div><button class="secondary" data-step="limit:-1" disabled>-1%</button></div>
+        <div class="choice-gap" aria-hidden="true"></div>
+        <div><button class="secondary" id="limit-custom" disabled>80%</button></div>
+        <div class="choice-gap" aria-hidden="true"></div>
+        <div><button class="secondary" data-step="limit:1" disabled>+1%</button></div>
+        <div class="choice-gap" aria-hidden="true"></div>
+        <div><button class="secondary" data-step="limit:5" disabled>+5%</button></div>
+    </div>
+
+    <h2 id="gap-heading">Resume gap (0–20%)</h2>
+    <div class="choices" role="group" aria-labelledby="gap-heading">
+        <div><button class="secondary" data-step="gap:-5" disabled>-5%</button></div>
+        <div class="choice-gap" aria-hidden="true"></div>
+        <div><button class="secondary" data-step="gap:-1" disabled>-1%</button></div>
+        <div class="choice-gap" aria-hidden="true"></div>
+        <div><button class="secondary" id="gap-value" disabled>5% (75–80%)</button></div>
+        <div class="choice-gap" aria-hidden="true"></div>
+        <div><button class="secondary" data-step="gap:1" disabled>+1%</button></div>
+        <div class="choice-gap" aria-hidden="true"></div>
+        <div><button class="secondary" data-step="gap:5" disabled>+5%</button></div>
+    </div>
 
     <h2 id="restart-heading">Charge limit at startup</h2>
     <div id="restart-options" class="choices" role="group" aria-labelledby="restart-heading">

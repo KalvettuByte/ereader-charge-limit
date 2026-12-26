@@ -11,6 +11,8 @@
     var shown = "";
     var polling = false;
     var refreshId = 0;
+    var currentLimit = 80;
+    var currentGap = 5;
 
     function el(id) { return document.getElementById(id); }
 
@@ -72,7 +74,7 @@
 
     // Only Install and Charge diagnostics work before installing.
     function enable(installed) {
-        var buttons = document.querySelectorAll("button[data-action]:not([aria-pressed])");
+        var buttons = document.querySelectorAll("button[data-action]:not([aria-pressed]), button[data-step]");
         for (var i = 0; i < buttons.length; i++) {
             buttons[i].disabled = !installed && buttons[i].getAttribute("data-action") !== "diagnose";
         }
@@ -83,11 +85,28 @@
         var available = !!labels.enabled_value;
         var limit = "limit-" + (labels.enabled_value === "0" ? "off" : labels.limit_value);
         var restart = labels.start_value === "1" ? "start-on" : "start-off";
+        var parsedLimit = parseInt(labels.limit_value, 10);
+        var parsedGap = parseInt(labels.hysteresis_value, 10);
+        if (!isNaN(parsedLimit)) currentLimit = parsedLimit;
+        if (!isNaN(parsedGap)) currentGap = parsedGap;
         var buttons = document.querySelectorAll("button[aria-pressed]");
         for (var i = 0; i < buttons.length; i++) {
             var action = buttons[i].getAttribute("data-action");
             buttons[i].disabled = !available;
             buttons[i].setAttribute("aria-pressed", String(available && (action === limit || action === restart)));
+        }
+        var stepBtns = document.querySelectorAll("button[data-step]");
+        for (var j = 0; j < stepBtns.length; j++) {
+            stepBtns[j].disabled = !available;
+        }
+        var customBtn = el("limit-custom");
+        if (customBtn) {
+            setText(customBtn, available ? (labels.enabled_value === "0" ? "Off (" + currentLimit + "%)" : currentLimit + "%") : "--");
+        }
+        var gapBtn = el("gap-value");
+        if (gapBtn) {
+            var resumePct = Math.max(1, currentLimit - currentGap);
+            setText(gapBtn, available ? (currentGap + "% (" + resumePct + "–" + currentLimit + "%)") : "--");
         }
     }
 
@@ -165,6 +184,24 @@
         buttons[i].addEventListener("click", (function (action) {
             return function () { run(action); };
         }(buttons[i].getAttribute("data-action"))), false);
+    }
+
+    var stepButtons = document.querySelectorAll("button[data-step]");
+    for (var s = 0; s < stepButtons.length; s++) {
+        stepButtons[s].addEventListener("click", (function (spec) {
+            return function () {
+                var parts = spec.split(":");
+                var kind = parts[0];
+                var delta = parseInt(parts[1], 10);
+                if (kind === "limit") {
+                    var nextLim = Math.max(20, Math.min(99, currentLimit + delta));
+                    run("limit-" + nextLim);
+                } else {
+                    var nextGap = Math.max(0, Math.min(20, currentGap + delta));
+                    run("hysteresis-" + nextGap);
+                }
+            };
+        }(stepButtons[s].getAttribute("data-step"))), false);
     }
 
     el("install").addEventListener("click", function () {
