@@ -129,6 +129,9 @@ activity)
 		echo "Nothing yet since the reader started."
 	fi
 	;;
+history)
+	[ -s "$USER_DIR/history.log" ] && cat "$USER_DIR/history.log"
+	;;
 diagnose)
 	# A reader we can't control gets the guided report instead.
 	if ! "$DIR/chargectl" status >/dev/null 2>&1; then

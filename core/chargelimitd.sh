@@ -29,6 +29,29 @@ activity() {
 	echo "$(date '+%H:%M') $*" >> "$ACTIVITY"
 }
 
+record_history() {
+	storage_ready || return 0
+	local hist=$USER_DIR/history.log
+	local day hour state lim
+	day=$(date '+%Y-%m-%d')
+	hour=$(date '+%Y-%m-%d %H')
+	if [ -n "$limiting" ]; then lim=1; else lim=0; fi
+	state="$plugged $charging_enabled $lim"
+	if [ "$hour" = "$last_hist_hour" ] && [ "$state" = "$last_hist_state" ]; then
+		return 0
+	fi
+	mkdir -p "$USER_DIR" || return 0
+	if [ "$day" != "$last_hist_day" ] && [ -s "$hist" ]; then
+		local cutoff=$((now - 604800))
+		awk -v c="$cutoff" '$1 + 0 >= c' "$hist" > "$hist.tmp" && mv -f "$hist.tmp" "$hist"
+		last_hist_day=$day
+	fi
+	echo "$now $day $(date '+%H') $cap $plugged $charging_enabled $lim" >> "$hist"
+	last_hist_hour=$hour
+	last_hist_state=$state
+	last_hist_day=$day
+}
+
 # launch.sh sends USR1 to ask for a check now: it ends the nap, and one that
 # arrives during a check skips the next nap.
 poked=
@@ -209,6 +232,7 @@ while :; do
 		fi
 	fi
 	[ "$plugged" = 0 ] && [ "$charging_enabled" = 1 ] && on_since_unplug=1
+	record_history
 
 	shown="$plugged $charging_enabled $cap"
 	if [ "$shown" != "$last_shown" ]; then

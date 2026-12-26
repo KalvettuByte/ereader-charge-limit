@@ -1,5 +1,6 @@
 local ButtonDialog = require("ui/widget/buttondialog")
 local Dispatcher = require("dispatcher")
+local Heatmap = require("heatmap")
 local InfoMessage = require("ui/widget/infomessage")
 local TextViewer = require("ui/widget/textviewer")
 local UIManager = require("ui/uimanager")
@@ -27,6 +28,7 @@ local VALID_ACTIONS = {
     ["start-off"] = true,
     full = true,
     activity = true,
+    history = true,
     diagnose = true,
     labels = true,
 }
@@ -113,6 +115,17 @@ function ChargeLimit:onDispatcherRegisterActions()
         title = _("Charge Limit: toggle on/off"),
         general = true,
     })
+    Dispatcher:registerAction("charge_limit_heatmap", {
+        category = "none",
+        event = "ShowChargeLimitHeatmap",
+        title = _("Charge Limit: 7-day heatmap"),
+        general = true,
+    })
+end
+
+function ChargeLimit:onShowChargeLimitHeatmap()
+    self:showHeatmap()
+    return true
 end
 
 function ChargeLimit:onShowChargeLimitPanel()
@@ -132,6 +145,18 @@ function ChargeLimit:onToggleChargeLimit()
         timeout = 3,
     })
     return true
+end
+
+function ChargeLimit:showHeatmap()
+    local out, err = runAction("history")
+    if out == nil then
+        UIManager:show(InfoMessage:new{ text = err })
+        return
+    end
+    local dialog = Heatmap.buildDialog(out, function()
+        self:showHeatmap()
+    end)
+    UIManager:show(dialog)
 end
 
 function ChargeLimit:showTextResult(title, action)
@@ -212,6 +237,13 @@ function ChargeLimit:showControlPanel()
                     callback = function()
                         self:closeControlPanel()
                         self:showTextResult(_("Charge Activity"), "activity")
+                    end,
+                },
+                {
+                    text = _("Heatmap"),
+                    callback = function()
+                        self:closeControlPanel()
+                        self:showHeatmap()
                     end,
                 },
                 {
@@ -333,6 +365,12 @@ function ChargeLimit:addToMainMenu(menu_items)
                 separator = true,
                 callback = function()
                     self:showTextResult(_("Charge Activity"), "activity")
+                end,
+            },
+            {
+                text = _("7-day battery heatmap"),
+                callback = function()
+                    self:showHeatmap()
                 end,
             },
             {
