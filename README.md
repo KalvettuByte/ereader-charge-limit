@@ -118,6 +118,16 @@ Eject the Kindle and open **Charge Limit** from the library. The app opens and s
 
 Charge Limit then adds a `chargelimit/` folder at the top of the storage, with the settings file and the [diagnostics report](#reporting-a-problem).
 
+### KOReader plugin (optional)
+
+`chargelimit.koplugin` is only a menu for KOReader. Charge Limit must already be installed on your Kobo or Kindle first (using the steps above).
+
+1. Unzip `charge-limit-<version>-koreader.zip`. It contains `chargelimit.koplugin/`.
+2. Connect the reader over USB and copy `chargelimit.koplugin/` into KOReader's `plugins/` folder:
+   - **Kobo:** `.adds/koreader/plugins/chargelimit.koplugin/`
+   - **Kindle:** `koreader/plugins/chargelimit.koplugin/`
+3. Eject and restart KOReader. The menu appears under **Tools → Charge Limit**, and status and toggle actions are available in **Gesture Manager**.
+
 ---
 
 ## Usage

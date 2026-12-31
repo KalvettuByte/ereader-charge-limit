@@ -1,4 +1,3 @@
-local ButtonDialog = require("ui/widget/buttondialog")
 local Dispatcher = require("dispatcher")
 local InfoMessage = require("ui/widget/infomessage")
 local TextViewer = require("ui/widget/textviewer")
@@ -11,7 +10,6 @@ local T = require("ffi/util").template
 local ACTIONS_CANDIDATES = {
     "/usr/local/chargelimit/actions.sh",
     "/var/local/chargelimit/actions.sh",
-    "/mnt/us/extensions/chargelimit/runtime/actions.sh",
 }
 
 local VALID_ACTIONS = {
@@ -85,22 +83,26 @@ local function readLabels()
     state.enabled = state.enabled_value == "1"
     state.start = state.start_value == "1"
     state.limit = state.limit_value or "80"
-    state.full = type(state.full) == "string" and state.full:find("cancel", 1, true) ~= nil
+    state.full = state.full_value == "1"
     return state
 end
 
 function ChargeLimit:init()
+    self._state = nil
+    self._state_loaded = false
     self:onDispatcherRegisterActions()
     self.ui.menu:registerToMainMenu(self)
 end
 
+function ChargeLimit:getState(refresh)
+    if refresh or not self._state_loaded then
+        self._state = readLabels()
+        self._state_loaded = true
+    end
+    return self._state
+end
+
 function ChargeLimit:onDispatcherRegisterActions()
-    Dispatcher:registerAction("charge_limit_panel", {
-        category = "none",
-        event = "ShowChargeLimitPanel",
-        title = _("Charge Limit: control panel"),
-        general = true,
-    })
     Dispatcher:registerAction("charge_limit_status", {
         category = "none",
         event = "ShowChargeLimitStatus",
@@ -115,11 +117,6 @@ function ChargeLimit:onDispatcherRegisterActions()
     })
 end
 
-function ChargeLimit:onShowChargeLimitPanel()
-    self:showControlPanel()
-    return true
-end
-
 function ChargeLimit:onShowChargeLimitStatus()
     self:showTextResult(_("Charge Limit Status"), "status")
     return true
@@ -127,6 +124,7 @@ end
 
 function ChargeLimit:onToggleChargeLimit()
     local out, err = runAction("toggle")
+    self:getState(true)
     UIManager:show(InfoMessage:new{
         text = out ~= "" and out or err,
         timeout = 3,
@@ -143,98 +141,6 @@ function ChargeLimit:showTextResult(title, action)
     })
 end
 
-function ChargeLimit:closeControlPanel()
-    if self._panel then
-        UIManager:close(self._panel)
-        self._panel = nil
-    end
-end
-
-function ChargeLimit:showControlPanel()
-    self:closeControlPanel()
-
-    local state, err = readLabels()
-    if not state then
-        UIManager:show(InfoMessage:new{ text = err })
-        return
-    end
-    local status_text = runAction("status") or ""
-
-    local function runAndRefresh(action)
-        runAction(action)
-        self:showControlPanel()
-    end
-
-    local function limitLabel(pct)
-        local active = state.enabled and state.limit == pct
-        return active and ("✓ " .. pct .. "%") or (pct .. "%")
-    end
-
-    local off_label = (not state.enabled) and _("✓ Off") or _("Off")
-    local start_label = state.start and _("Startup: On") or _("Startup: Off")
-    local full_label = state.full and _("Cancel full charge") or _("Full charge once")
-
-    self._panel = ButtonDialog:new{
-        title = _("Charge Limit") .. "\n\n" .. status_text,
-        buttons = {
-            {
-                {
-                    text = off_label,
-                    callback = function() runAndRefresh("limit-off") end,
-                },
-                {
-                    text = limitLabel("70"),
-                    callback = function() runAndRefresh("limit-70") end,
-                },
-                {
-                    text = limitLabel("80"),
-                    callback = function() runAndRefresh("limit-80") end,
-                },
-                {
-                    text = limitLabel("90"),
-                    callback = function() runAndRefresh("limit-90") end,
-                },
-            },
-            {
-                {
-                    text = start_label,
-                    callback = function() runAndRefresh("start") end,
-                },
-                {
-                    text = full_label,
-                    enabled = state.enabled,
-                    callback = function() runAndRefresh("full") end,
-                },
-            },
-            {
-                {
-                    text = _("Activity"),
-                    callback = function()
-                        self:closeControlPanel()
-                        self:showTextResult(_("Charge Activity"), "activity")
-                    end,
-                },
-                {
-                    text = _("Diagnostics"),
-                    callback = function()
-                        self:closeControlPanel()
-                        self:showTextResult(_("Charge Diagnostics"), "diagnose")
-                    end,
-                },
-                {
-                    text = _("Refresh"),
-                    callback = function() self:showControlPanel() end,
-                },
-                {
-                    text = _("Close"),
-                    callback = function() self:closeControlPanel() end,
-                },
-            },
-        },
-    }
-    UIManager:show(self._panel)
-end
-
 function ChargeLimit:addToMainMenu(menu_items)
     local function buildLimitSubmenu()
         local function makeLimitItem(label, action, is_checked)
@@ -244,6 +150,7 @@ function ChargeLimit:addToMainMenu(menu_items)
                 checked_func = is_checked,
                 callback = function()
                     local out, err = runAction(action)
+                    self:getState(true)
                     UIManager:show(InfoMessage:new{
                         text = out ~= "" and out or err,
                         timeout = 2,
@@ -253,19 +160,19 @@ function ChargeLimit:addToMainMenu(menu_items)
         end
         return {
             makeLimitItem(_("Off (charge to 100%)"), "limit-off", function()
-                local s = readLabels()
+                local s = self:getState(false)
                 return s ~= nil and not s.enabled
             end),
             makeLimitItem("70%", "limit-70", function()
-                local s = readLabels()
+                local s = self:getState(false)
                 return s ~= nil and s.enabled and s.limit == "70"
             end),
             makeLimitItem("80%", "limit-80", function()
-                local s = readLabels()
+                local s = self:getState(false)
                 return s ~= nil and s.enabled and s.limit == "80"
             end),
             makeLimitItem("90%", "limit-90", function()
-                local s = readLabels()
+                local s = self:getState(false)
                 return s ~= nil and s.enabled and s.limit == "90"
             end),
         }
@@ -274,74 +181,73 @@ function ChargeLimit:addToMainMenu(menu_items)
     menu_items.charge_limit = {
         text = _("Charge Limit"),
         sorting_hint = "tools",
-        sub_item_table = {
-            {
-                text = _("Control panel"),
-                callback = function()
-                    self:showControlPanel()
-                end,
-            },
-            {
-                text = _("Charge status"),
-                callback = function()
-                    self:showTextResult(_("Charge Limit Status"), "status")
-                end,
-            },
-            {
-                text_func = function()
-                    local s = readLabels()
-                    if not s then return _("Limit (not installed)") end
-                    if not s.enabled then return _("Limit: Off") end
-                    return T(_("Limit: %1%"), s.limit)
-                end,
-                sub_item_table_func = buildLimitSubmenu,
-            },
-            {
-                text = _("On at restart"),
-                checked_func = function()
-                    local s = readLabels()
-                    return s ~= nil and s.start
-                end,
-                callback = function()
-                    local out, err = runAction("start")
-                    UIManager:show(InfoMessage:new{
-                        text = out ~= "" and out or err,
-                        timeout = 2,
-                    })
-                end,
-            },
-            {
-                text = _("Full charge once"),
-                enabled_func = function()
-                    local s = readLabels()
-                    return s ~= nil and s.enabled
-                end,
-                checked_func = function()
-                    local s = readLabels()
-                    return s ~= nil and s.full
-                end,
-                callback = function()
-                    local out, err = runAction("full")
-                    UIManager:show(InfoMessage:new{
-                        text = out ~= "" and out or err,
-                        timeout = 3,
-                    })
-                end,
-            },
-            {
-                text = _("Charge activity"),
-                separator = true,
-                callback = function()
-                    self:showTextResult(_("Charge Activity"), "activity")
-                end,
-            },
-            {
-                text = _("Charge diagnostics"),
-                callback = function()
-                    self:showTextResult(_("Charge Diagnostics"), "diagnose")
-                end,
-            },
-        },
+        sub_item_table_func = function()
+            self:getState(true)
+            return {
+                {
+                    text = _("Charge status"),
+                    callback = function()
+                        self:showTextResult(_("Charge Limit Status"), "status")
+                    end,
+                },
+                {
+                    text_func = function()
+                        local s = self:getState(false)
+                        if not s then return _("Limit (not installed)") end
+                        if not s.enabled then return _("Limit: Off") end
+                        return T(_("Limit: %1%"), s.limit)
+                    end,
+                    sub_item_table_func = buildLimitSubmenu,
+                },
+                {
+                    text = _("On at restart"),
+                    checked_func = function()
+                        local s = self:getState(false)
+                        return s ~= nil and s.start
+                    end,
+                    callback = function()
+                        local out, err = runAction("start")
+                        self:getState(true)
+                        UIManager:show(InfoMessage:new{
+                            text = out ~= "" and out or err,
+                            timeout = 2,
+                        })
+                    end,
+                },
+                {
+                    text = _("Full charge once"),
+                    enabled_func = function()
+                        local s = self:getState(false)
+                        return s ~= nil and s.enabled
+                    end,
+                    checked_func = function()
+                        local s = self:getState(false)
+                        return s ~= nil and s.full
+                    end,
+                    callback = function()
+                        local out, err = runAction("full")
+                        self:getState(true)
+                        UIManager:show(InfoMessage:new{
+                            text = out ~= "" and out or err,
+                            timeout = 3,
+                        })
+                    end,
+                },
+                {
+                    text = _("Charge activity"),
+                    separator = true,
+                    callback = function()
+                        self:showTextResult(_("Charge Activity"), "activity")
+                    end,
+                },
+                {
+                    text = _("Charge diagnostics"),
+                    callback = function()
+                        self:showTextResult(_("Charge Diagnostics"), "diagnose")
+                    end,
+                },
+            }
+        end,
     }
 end
 
